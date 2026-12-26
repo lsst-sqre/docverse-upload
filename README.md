@@ -21,7 +21,7 @@ jobs:
           pip install -r docs/requirements.txt
           sphinx-build -b html docs/ docs/_build/html
 
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -29,6 +29,8 @@ jobs:
 ```
 
 No token or secret is passed: the action authenticates with GitHub Actions OIDC (see [Authentication](#authentication)). The repository must be registered with the environment's Gafaelfawr first.
+
+The examples pin the action to the commit of a release rather than to a tag (see [Pinning the action](#pinning-the-action)).
 
 The action performs the full upload workflow:
 
@@ -41,6 +43,34 @@ The action performs the full upload workflow:
 7. Polls each `publish_edition` job until the edition is live (unless `wait-for-publish: false`).
 
 Build caches and VCS metadata are never uploaded: any file or directory named `.doctrees`, `.buildinfo`, `.git`, `__pycache__`, `.pytest_cache`, `.ipynb_checkpoints`, `.DS_Store`, `Thumbs.db`, `.hg`, or `.svn` is dropped from the tarball at any depth, and the step log reports how many entries were excluded. This mirrors the list the Docverse server itself strips on ingest, so a Sphinx `html/` directory can be uploaded as-is.
+
+## Pinning the action
+
+Reference the action by the full commit SHA of a release, with the version in a trailing comment:
+
+```yaml
+- uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
+```
+
+The step runs in a job that holds `id-token: write`, so it should run exactly the code that was reviewed for that release. A commit SHA names one immutable commit. The floating major tag (`v2`) moves with every release, and `lsst-sqre/docverse-upload@v2` picks up each new release without a change in your repository.
+
+The SHA of each release is the commit its `vX.Y.Z` tag points to, shown on the [releases page](https://github.com/lsst-sqre/docverse-upload/releases) and by:
+
+```sh
+gh api repos/lsst-sqre/docverse-upload/commits/v2.0.0 --jq .sha
+```
+
+Let Dependabot keep the pin current. With the version comment in place it updates the SHA and the comment together:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+```
 
 ## Inputs
 
@@ -129,7 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -149,7 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -174,7 +204,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -239,6 +269,7 @@ Changelog fragments accumulate in `changelog.d/` as work merges, and are collect
    - `verify` rebuilds and verifies that `generated/` and `dist/` match `src/`, and verifies that no uncollected fragments remain in `changelog.d/` and that `CHANGELOG.md` has a non-empty `## X.Y.Z` section, failing the release otherwise;
    - `release` waits for approval in the `release` environment, then moves the floating `vX` tag to the tagged commit and creates a GitHub Release using the changelog section as the notes.
 4. Approve the `release` job from the workflow run page (**Review deployments**).
+5. Update the pinned SHA in this README's examples to the new release.
 
 Release tags are permanent: a tag ruleset blocks moving or deleting `vX.Y.Z` tags, and releases are immutable. If a release is wrong, fix it in a new version.
 
