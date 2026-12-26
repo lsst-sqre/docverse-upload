@@ -243,19 +243,19 @@ Changelog fragments accumulate in `changelog.d/` as work merges, and are collect
 
 ### CI GitHub App (Rubin Squarebot)
 
-The Dependabot automation workflows authenticate as the [**Rubin Squarebot** GitHub App](https://github.com/apps/rubin-squarebot) rather than the default `GITHUB_TOKEN`. Two workflows mint a short-lived App token via [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token):
+One Dependabot automation workflow authenticates as the [**Rubin Squarebot** GitHub App](https://github.com/apps/rubin-squarebot) rather than the default `GITHUB_TOKEN`. It mints a short-lived App token via [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token), limited to `contents: write` on this repository:
 
 - **`dependabot-build.yml`** rebuilds `generated/` + `dist/` on a Dependabot PR and pushes the result back to the PR branch. The push is made with the App token (not `GITHUB_TOKEN`) so it **re-triggers CI** — a `GITHUB_TOKEN` push would not, leaving CI's `git diff --exit-code` bundle gate stuck. The build and the push are separate jobs: `rebuild-dist` runs the freshly bumped dependencies with a read-only token and no secrets, and `push-dist` mints the App token and commits the uploaded bundle without running any dependency code.
-- **`dependabot-auto-merge.yml`** enables squash auto-merge for patch/minor Dependabot PRs once CI is green. A `dependencies-major` label always blocks auto-merge.
+
+Dependabot PRs are not merged automatically. Once CI is green a maintainer reviews the update, including the rebuilt `dist/`, and merges it (the `dependabot-merge` skill in `.claude/skills/` walks through this).
 
 **Required configuration.** The App is identified by a non-sensitive client id and authenticated with a private key:
 
 | Name | Kind | Used by |
 | ---- | ---- | ------- |
-| `CI_GH_APP_CLIENT_ID` | Actions **variable** (`vars`) | both workflows (available in every context) |
+| `CI_GH_APP_CLIENT_ID` | Actions **variable** (`vars`) | `dependabot-build.yml` (variables are available in Dependabot-triggered runs) |
 | `CI_GH_APP_PRIVATE_KEY` | **Dependabot** secret | `dependabot-build.yml` (Dependabot `pull_request` context) |
-| `CI_GH_APP_PRIVATE_KEY` | **Actions** secret | `dependabot-auto-merge.yml` (`workflow_run` context, which cannot read Dependabot secrets) |
 
-The private key must be stored in **both** secret stores under the same name: a `workflow_run`-triggered workflow reads the Actions secret store, while a Dependabot-triggered workflow reads the Dependabot secret store.
+The private key is stored only in the Dependabot secret store, which is the one a Dependabot-triggered workflow reads. No workflow reads it from the Actions secret store.
 
-Both workflows start with a "Show App private key fingerprint" step that prints the SHA256 fingerprint of the key they read, in the log and the job summary. It matches the fingerprint listed for the key on the App's settings page, which identifies the key to revoke or rotate.
+The `push-dist` job starts with a "Show App private key fingerprint" step that prints the SHA256 fingerprint of the key it read, in the log and the job summary. It matches the fingerprint listed for the key on the App's settings page, which identifies the key to revoke or rotate.

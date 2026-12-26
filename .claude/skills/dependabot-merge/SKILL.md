@@ -6,37 +6,37 @@ description: Process the open Dependabot PRs on lsst-sqre/docverse-upload to get
 # Dependabot merge loop
 
 Drive every open Dependabot PR on `lsst-sqre/docverse-upload` to **merged**.
-Auto-merge each PR once CI is green. For a PR whose update would cause
-user-facing behavior changes, or that's blocked by a toolchain
-incompatibility, leave an explanatory comment and move on. Stop the loop only
-when nothing but those genuinely-unmergeable PRs remain.
+Nothing merges these PRs automatically: review each one and merge it yourself
+once CI is green. For a PR whose update would cause user-facing behavior
+changes, or that's blocked by a toolchain incompatibility, leave an
+explanatory comment and move on. Stop the loop only when nothing but those
+genuinely-unmergeable PRs remain.
 
 ## What the automation already does
 
-Three Dependabot workflows now handle the routine cases on their own:
+One Dependabot workflow prepares each PR:
 
 - `.github/workflows/dependabot-build.yml` rebuilds and commits `generated/` +
   `dist/` on **every** Dependabot PR (pushed by the org GitHub App so the new
   commit gets a fresh CI run).
-- `.github/workflows/dependabot-label.yml` applies a
-  `dependencies-{major,minor,patch}` label from `dependabot/fetch-metadata`.
-- `.github/workflows/dependabot-auto-merge.yml` enables squash auto-merge once
-  CI is green **and** the label is `dependencies-patch`/`dependencies-minor`.
 
-So patch/minor bumps rebuild `dist/`, go green, and merge themselves. **This
-skill is for the leftovers:**
+There is no auto-merge workflow and no semver labeling workflow. A PR whose
+bump needs nothing more than a rebuilt `dist/` goes green on its own, but it
+still waits for you to review and merge it. **This skill covers every open
+Dependabot PR:**
 
-- `dependencies-major` PRs — labeled and rebuilt, but the fail-closed allowlist
-  blocks their auto-merge by design (manual review).
+- PRs that are green after the bot's rebuild — review the update (and the
+  `dist/` diff for runtime dependencies), then merge.
+- Major updates — read the changelog for breaking changes before merging.
 - PRs where the new dependency version needs **code changes** — CI stays red
-  even after the bot's `dist/` rebuild, so auto-merge never fires.
+  even after the bot's `dist/` rebuild.
 
-The `dependabot-build` and `dependabot-label` jobs are gated on
-`github.actor == 'dependabot[bot]'`, so when **you** push to a Dependabot branch
-(or the build workflow pushes its own rebuild via the App token) their checks
-(`rebuild-dist`, `push-dist`, `label`) **skip** — they show as neutral/skipped, *not* failed. Don't try to "fix" them.
-The only check that gates your merge is `build` (the `CI` workflow). The
-`auto-merge` workflow runs on `workflow_run` and isn't a PR status check.
+The `dependabot-build` jobs are gated on `github.actor == 'dependabot[bot]'`,
+so when **you** push to a Dependabot branch (or the build workflow pushes its
+own rebuild via the App token) their checks (`rebuild-dist`, `push-dist`)
+**skip** — they show as neutral/skipped, *not* failed. Don't try to "fix" them.
+The checks that gate your merge are `build` and `upload-smoke-test` (the `CI`
+workflow).
 
 ## Repo context you must know
 
@@ -55,18 +55,18 @@ touch `dist/` at all.
 
 ## Per-PR workflow
 
-1. List blocked work — open Dependabot PRs that did **not** auto-merge, with
-   their semver label:
+1. List the open Dependabot PRs:
    `gh pr list --repo lsst-sqre/docverse-upload --author "app/dependabot" --state open --json number,title,labels,mergeable,mergeStateStatus`.
-   Expect mostly `dependencies-major` PRs and PRs whose CI is red after the
-   bot's rebuild; patch/minor PRs with green CI are already auto-merging.
+   Take the green ones first (review, then merge as in step 7), then the ones
+   whose CI is red after the bot's rebuild. The PR title and body say whether
+   an update is a major one.
 2. Read the failure: `gh pr checks <n>`, then `gh run view --log-failed <runId>`.
 3. `git fetch origin && git checkout <branch> && git pull` (pick up any `dist/`
    commit the bot already pushed), then `pnpm install --frozen-lockfile`.
 4. Run the local CI gate: `bash .claude/skills/dependabot-merge/scripts/ci-local.sh`. It runs the exact CI sequence and stops at the first failing step.
 5. Fix the failing step (see **Known fix patterns**). Rebuilding `dist/` is `pnpm generate-types && pnpm build`.
 6. Re-run the gate until clean, then `git add -A`, commit, and push to the Dependabot branch (`git push` or `--force-with-lease` after a rebase).
-7. Confirm CI: `gh run watch <runId> --exit-status`. Gate on the `build` check only — `label`/`rebuild-dist`/`push-dist` skip on your pushes (see above). When `gh pr view <n>` shows `MERGEABLE` (`CLEAN`, or `UNSTABLE` solely from skipped Dependabot-only checks), merge: `gh pr merge <n> --squash --delete-branch` (squash matches the auto-merge workflow).
+7. Confirm CI: `gh run watch <runId> --exit-status`. Gate on the `build` and `upload-smoke-test` checks — `rebuild-dist`/`push-dist` skip on your pushes (see above). When `gh pr view <n>` shows `MERGEABLE` (`CLEAN`, or `UNSTABLE` solely from skipped Dependabot-only checks), merge: `gh pr merge <n> --squash --delete-branch`. Do not arm auto-merge (`--auto`).
 
 ## Known fix patterns
 
