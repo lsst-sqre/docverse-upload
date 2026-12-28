@@ -35,8 +35,10 @@ The `dependabot-build` jobs are gated on `github.actor == 'dependabot[bot]'`,
 so when **you** push to a Dependabot branch (or the build workflow pushes its
 own rebuild via the App token) their checks (`rebuild-dist`, `push-dist`)
 **skip** — they show as neutral/skipped, *not* failed. Don't try to "fix" them.
-The checks that gate your merge are `build` and `upload-smoke-test` (the `CI`
-workflow).
+The check that gates your merge is `build` (the `CI` workflow).
+`upload-smoke-test` also **skips** on every Dependabot PR, whoever pushed: it
+would run the freshly rebuilt, unreviewed `dist/` with an OIDC-capable token.
+It runs on `main` after you merge, so look at that run afterwards.
 
 ## Repo context you must know
 
@@ -66,7 +68,7 @@ touch `dist/` at all.
 4. Run the local CI gate: `bash .claude/skills/dependabot-merge/scripts/ci-local.sh`. It runs the exact CI sequence and stops at the first failing step.
 5. Fix the failing step (see **Known fix patterns**). Rebuilding `dist/` is `pnpm generate-types && pnpm build`.
 6. Re-run the gate until clean, then `git add -A`, commit, and push to the Dependabot branch (`git push` or `--force-with-lease` after a rebase).
-7. Confirm CI: `gh run watch <runId> --exit-status`. Gate on the `build` and `upload-smoke-test` checks — `rebuild-dist`/`push-dist` skip on your pushes (see above). When `gh pr view <n>` shows `MERGEABLE` (`CLEAN`, or `UNSTABLE` solely from skipped Dependabot-only checks), merge: `gh pr merge <n> --squash --delete-branch`. Do not arm auto-merge (`--auto`).
+7. Confirm CI: `gh run watch <runId> --exit-status`. Gate on the `build` check — `upload-smoke-test` skips on Dependabot PRs and `rebuild-dist`/`push-dist` skip on your pushes (see above). When `gh pr view <n>` shows `MERGEABLE` (`CLEAN`, or `UNSTABLE` solely from skipped Dependabot-only checks), merge: `gh pr merge <n> --squash --delete-branch`. Do not arm auto-merge (`--auto`). After the merge, check that `upload-smoke-test` passes in the `CI` run on `main`: that is the first end-to-end run of the updated bundle.
 
 ## Known fix patterns
 
