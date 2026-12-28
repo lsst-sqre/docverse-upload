@@ -8,12 +8,10 @@ import type { components } from '#generated/api-types';
  * server can still produce.
  */
 export type ApiErrorBody =
-  | components['schemas']['ErrorModel']
-  | components['schemas']['HTTPValidationError'];
+  components['schemas']['ErrorModel'] | components['schemas']['HTTPValidationError'];
 
 type ErrorDetailEntry =
-  | components['schemas']['ErrorDetail']
-  | components['schemas']['ValidationError'];
+  components['schemas']['ErrorDetail'] | components['schemas']['ValidationError'];
 
 export interface ApiErrorContext {
   org: string;
