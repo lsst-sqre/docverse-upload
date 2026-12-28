@@ -22,7 +22,7 @@ const API = 'https://api.github.test';
 const MARKER = '<!-- docverse:pr-comment:example.test:rubin/docs -->';
 
 const server = setupServer();
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   vi.restoreAllMocks();
