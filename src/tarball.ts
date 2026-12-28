@@ -1,8 +1,6 @@
-import { createWriteStream } from 'node:fs';
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { create as createTar } from 'tar';
 import { EXCLUDED_PATH_NAMES, isExcludedPath } from './excluded-paths.js';
 
@@ -52,32 +50,47 @@ export async function createTarball(sourceDir: string): Promise<TarballResult> {
 
   let excludedCount = 0;
   let fileCount = 0;
-  const tarStream = createTar(
-    {
-      gzip: true,
-      cwd: sourceDir,
-      portable: true,
-      // tar calls the filter for every top-level entry and, for each admitted
-      // directory, for its children — and never descends into a filtered
-      // directory. So every ancestor segment of `path` has already been
-      // admitted and only the last segment can newly match, which makes a
-      // basename check equivalent to `isExcludedPath` here.
-      filter: (path, entry) => {
-        if (EXCLUDED_PATH_NAMES.has(basename(path))) {
-          excludedCount += 1;
-          return false;
-        }
-        if (!('isDirectory' in entry && entry.isDirectory())) {
-          fileCount += 1;
-        }
-        return true;
-      },
-    },
-    entries,
-  );
+  // tar reports a path that no longer exists when it comes to read it as a
+  // `TAR_ENTRY_ERROR` warning, and leaves the path out of the archive. A
+  // build must not be uploaded with a file missing, so these are collected
+  // and the first one is thrown once the archive is written. Other warnings
+  // (a socket or a FIFO is skipped as `TAR_ENTRY_UNSUPPORTED`) do not fail
+  // the upload, which is why this is not the `strict` option.
+  const entryErrors: Error[] = [];
 
   try {
-    await pipeline(tarStream, createWriteStream(tarPath));
+    await createTar(
+      {
+        file: tarPath,
+        gzip: true,
+        cwd: sourceDir,
+        portable: true,
+        // tar calls the filter for every top-level entry and, for each admitted
+        // directory, for its children — and never descends into a filtered
+        // directory. So every ancestor segment of `path` has already been
+        // admitted and only the last segment can newly match, which makes a
+        // basename check equivalent to `isExcludedPath` here.
+        filter: (path, entry) => {
+          if (EXCLUDED_PATH_NAMES.has(basename(path))) {
+            excludedCount += 1;
+            return false;
+          }
+          if (!('isDirectory' in entry && entry.isDirectory())) {
+            fileCount += 1;
+          }
+          return true;
+        },
+        onwarn: (code, message, data) => {
+          if (code === 'TAR_ENTRY_ERROR') {
+            entryErrors.push(data instanceof Error ? data : new Error(message));
+          }
+        },
+      },
+      entries,
+    );
+    if (entryErrors.length > 0) {
+      throw entryErrors[0];
+    }
     if (fileCount === 0) {
       throw onlyExcludedError(sourceDir);
     }

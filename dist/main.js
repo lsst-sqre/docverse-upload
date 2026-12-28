@@ -6724,7 +6724,7 @@ var require_client_h2 = __commonJS({
   "node_modules/.pnpm/undici@6.26.0/node_modules/undici/lib/dispatcher/client-h2.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { pipeline: pipeline2 } = __require("node:stream");
+    var { pipeline } = __require("node:stream");
     var util = require_util();
     var {
       RequestContentLengthMismatchError,
@@ -7171,7 +7171,7 @@ var require_client_h2 = __commonJS({
     }
     function writeStream(abort, socket, expectsPayload, h2stream, body, client, request2, contentLength) {
       assert(contentLength !== 0 || client[kRunning] === 0, "stream body cannot be pipelined");
-      const pipe = pipeline2(
+      const pipe = pipeline(
         body,
         h2stream,
         (err) => {
@@ -10161,7 +10161,7 @@ var require_api_pipeline = __commonJS({
         util.destroy(ret, err);
       }
     };
-    function pipeline2(opts, handler2) {
+    function pipeline(opts, handler2) {
       try {
         const pipelineHandler = new PipelineHandler(opts, handler2);
         this.dispatch({ ...opts, body: pipelineHandler.req }, pipelineHandler);
@@ -10170,7 +10170,7 @@ var require_api_pipeline = __commonJS({
         return new PassThrough().destroy(err);
       }
     }
-    module.exports = pipeline2;
+    module.exports = pipeline;
   }
 });
 
@@ -13335,7 +13335,7 @@ var require_fetch = __commonJS({
       subresourceSet
     } = require_constants3();
     var EE = __require("node:events");
-    var { Readable: Readable2, pipeline: pipeline2, finished } = __require("node:stream");
+    var { Readable: Readable2, pipeline, finished } = __require("node:stream");
     var { addAbortListener, isErrored, isReadable, bufferToLowerCasedHeaderName } = require_util();
     var { dataURLProcessor, serializeAMimeType, minimizeSupportedMimeType } = require_data_url();
     var { getGlobalDispatcher } = require_global2();
@@ -14279,7 +14279,7 @@ var require_fetch = __commonJS({
                 status,
                 statusText,
                 headersList,
-                body: decoders.length ? pipeline2(this.body, ...decoders, (err) => {
+                body: decoders.length ? pipeline(this.body, ...decoders, (err) => {
                   if (err) {
                     this.onError(err);
                   }
@@ -18243,7 +18243,7 @@ ${value}`;
 var require_eventsource = __commonJS({
   "node_modules/.pnpm/undici@6.26.0/node_modules/undici/lib/web/eventsource/eventsource.js"(exports, module) {
     "use strict";
-    var { pipeline: pipeline2 } = __require("node:stream");
+    var { pipeline } = __require("node:stream");
     var { fetching } = require_fetch();
     var { makeRequest } = require_request2();
     var { webidl } = require_webidl();
@@ -18401,7 +18401,7 @@ var require_eventsource = __commonJS({
               ));
             }
           });
-          pipeline2(
+          pipeline(
             response.body.stream,
             eventSourceStream,
             (error2) => {
@@ -26028,11 +26028,9 @@ function defaultSleep(ms) {
 }
 
 // src/tarball.ts
-import { createWriteStream } from "node:fs";
 import { mkdtemp, readdir as readdir2, rm as rm2, stat as stat3 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { pipeline } from "node:stream/promises";
 
 // node_modules/.pnpm/tar@8.0.2/node_modules/tar/dist/esm/server/index.min.js
 import * as zs from "node:fs/promises";
@@ -27355,31 +27353,40 @@ async function createTarball(sourceDir) {
   const cleanup = () => safeRm(tmpDir);
   let excludedCount = 0;
   let fileCount = 0;
-  const tarStream = Ao(
-    {
-      gzip: true,
-      cwd: sourceDir,
-      portable: true,
-      // tar calls the filter for every top-level entry and, for each admitted
-      // directory, for its children — and never descends into a filtered
-      // directory. So every ancestor segment of `path` has already been
-      // admitted and only the last segment can newly match, which makes a
-      // basename check equivalent to `isExcludedPath` here.
-      filter: (path, entry) => {
-        if (EXCLUDED_PATH_NAMES.has(basename(path))) {
-          excludedCount += 1;
-          return false;
-        }
-        if (!("isDirectory" in entry && entry.isDirectory())) {
-          fileCount += 1;
-        }
-        return true;
-      }
-    },
-    entries
-  );
+  const entryErrors = [];
   try {
-    await pipeline(tarStream, createWriteStream(tarPath));
+    await Ao(
+      {
+        file: tarPath,
+        gzip: true,
+        cwd: sourceDir,
+        portable: true,
+        // tar calls the filter for every top-level entry and, for each admitted
+        // directory, for its children — and never descends into a filtered
+        // directory. So every ancestor segment of `path` has already been
+        // admitted and only the last segment can newly match, which makes a
+        // basename check equivalent to `isExcludedPath` here.
+        filter: (path, entry) => {
+          if (EXCLUDED_PATH_NAMES.has(basename(path))) {
+            excludedCount += 1;
+            return false;
+          }
+          if (!("isDirectory" in entry && entry.isDirectory())) {
+            fileCount += 1;
+          }
+          return true;
+        },
+        onwarn: (code, message, data) => {
+          if (code === "TAR_ENTRY_ERROR") {
+            entryErrors.push(data instanceof Error ? data : new Error(message));
+          }
+        }
+      },
+      entries
+    );
+    if (entryErrors.length > 0) {
+      throw entryErrors[0];
+    }
     if (fileCount === 0) {
       throw onlyExcludedError(sourceDir);
     }
