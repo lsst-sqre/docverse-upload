@@ -17,9 +17,11 @@ genuinely-unmergeable PRs remain.
 One Dependabot workflow prepares each PR:
 
 - `.github/workflows/dependabot-build.yml` rebuilds and commits `generated/` +
-  `dist/` on **every** Dependabot PR. The commit is pushed by the repository's
-  dedicated dist build GitHub App, as `docverse-upload-dist-build[bot]`, so it
-  gets a fresh CI run.
+  `dist/` on every Dependabot PR that updates **npm** dependencies. The commit
+  is pushed by the repository's dedicated dist build GitHub App, as
+  `docverse-upload-dist-build[bot]`, so it gets a fresh CI run. It skips
+  `github-actions` updates: they cannot change `dist/`, and the updated
+  actions must not run beside the App's key before you have reviewed them.
 
 There is no auto-merge workflow and no semver labeling workflow. A PR whose
 bump needs nothing more than a rebuilt `dist/` goes green on its own, but it
