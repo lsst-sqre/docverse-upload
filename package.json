@@ -29,7 +29,6 @@
     "@biomejs/biome": "^2.6.12",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "esbuild-plugin-license": "^1.2.3",
     "msw": "^3.0.13",
     "openapi-typescript": "^7.5.2",
     "typescript": "^5.7.3",
