@@ -21,7 +21,7 @@ jobs:
           pip install -r docs/requirements.txt
           sphinx-build -b html docs/ docs/_build/html
 
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -29,6 +29,8 @@ jobs:
 ```
 
 No token or secret is passed: the action authenticates with GitHub Actions OIDC (see [Authentication](#authentication)). The repository must be registered with the environment's Gafaelfawr first.
+
+The examples pin the action to the commit of a release rather than to a tag (see [Pinning the action](#pinning-the-action)).
 
 The action performs the full upload workflow:
 
@@ -41,6 +43,34 @@ The action performs the full upload workflow:
 7. Polls each `publish_edition` job until the edition is live (unless `wait-for-publish: false`).
 
 Build caches and VCS metadata are never uploaded: any file or directory named `.doctrees`, `.buildinfo`, `.git`, `__pycache__`, `.pytest_cache`, `.ipynb_checkpoints`, `.DS_Store`, `Thumbs.db`, `.hg`, or `.svn` is dropped from the tarball at any depth, and the step log reports how many entries were excluded. This mirrors the list the Docverse server itself strips on ingest, so a Sphinx `html/` directory can be uploaded as-is.
+
+## Pinning the action
+
+Reference the action by the full commit SHA of a release, with the version in a trailing comment:
+
+```yaml
+- uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
+```
+
+The step runs in a job that holds `id-token: write`, so it should run exactly the code that was reviewed for that release. A commit SHA names one immutable commit. The floating major tag (`v2`) moves with every release, and `lsst-sqre/docverse-upload@v2` picks up each new release without a change in your repository.
+
+The SHA of each release is the commit its `vX.Y.Z` tag points to, shown on the [releases page](https://github.com/lsst-sqre/docverse-upload/releases) and by:
+
+```sh
+gh api repos/lsst-sqre/docverse-upload/commits/v2.0.0 --jq .sha
+```
+
+Let Dependabot keep the pin current. With the version comment in place it updates the SHA and the comment together:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+```
 
 ## Inputs
 
@@ -129,7 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -149,7 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -174,7 +204,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@v2
+      - uses: lsst-sqre/docverse-upload@571dda5f75c48a0c3120be55a62c47e51ba9a987 # v2.0.0
         with:
           org: rubin
           project: my-docs
@@ -209,7 +239,7 @@ pnpm build            # bundle to dist/ via esbuild (scripts/build.mjs)
 
 The repository commits both `generated/api-types.ts` and the bundled `dist/`. CI rebuilds them and runs `git diff --exit-code` to fail PRs that haven't been updated.
 
-CI also runs an end-to-end smoke test (`upload-smoke-test` in `ci.yml`): it executes the action from the checkout's committed `dist/` against the roundtable-dev Docverse server, uploading a small generated site to the `docverse-upload-ci` project in the `jsc-test-20260807` org, then asserts the outputs and fetches the published site. It authenticates by OIDC token exchange like any other user of the action, so it depends on a GitHub project for `lsst-sqre/docverse-upload` registered in roundtable-dev's Gafaelfawr with the `exec:docverse` scope, whose bot user is an `uploader` in that org. Fork PRs skip the job because they never receive an ID token.
+CI also runs an end-to-end smoke test (`upload-smoke-test` in `ci.yml`): it executes the action from the checkout's committed `dist/` against the roundtable-dev Docverse server, uploading a small generated site to the `docverse-upload-ci` project in the `jsc-test-20260807` org, then asserts the outputs and fetches the published site. It authenticates by OIDC token exchange like any other user of the action, so it depends on a GitHub project for `lsst-sqre/docverse-upload` registered in roundtable-dev's Gafaelfawr with the `exec:docverse` scope, whose bot user is an `uploader` in that org. Fork PRs skip the job because they never receive an ID token. Dependabot PRs skip it as well: their `dist/` has just been rebuilt from updated dependencies that nobody has reviewed, and the job can request an ID token. The updated bundle gets its end-to-end run on `main` after the merge, and again on the pull request that prepares the next release.
 
 ### Updating the OpenAPI spec
 
@@ -234,28 +264,69 @@ Changelog fragments accumulate in `changelog.d/` as work merges, and are collect
    uvx scriv collect --version X.Y.Z
    ```
 
-   This moves the fragments into a new `## X.Y.Z (date)` section at the top of `CHANGELOG.md` and deletes them. Review and edit the section as needed, then commit and merge to `main`.
-3. Tag `vX.Y.Z` on `main` and push the tag. The `Release` workflow:
-   - rebuilds and verifies that `generated/` and `dist/` match `src/`;
-   - verifies that no uncollected fragments remain in `changelog.d/` and that `CHANGELOG.md` has a non-empty `## X.Y.Z` section, failing the release otherwise;
-   - updates the floating `vX` tag via `nowactions/update-majorver`;
-   - creates a GitHub Release using that section as the notes.
+   This moves the fragments into a new `## X.Y.Z (date)` section at the top of `CHANGELOG.md` and deletes them. Review and edit the section as needed, then open a pull request. Wait for its `upload-smoke-test` check before merging to `main`: Dependabot PRs skip that job, so this is the end-to-end test of the dependency updates in the release.
+3. Tag `vX.Y.Z` on `main` and push the tag with `git` (`git tag vX.Y.Z && git push origin vX.Y.Z`). The tag must have exactly that form and point to a commit on `main`, and only a repository administrator can create it. Do not create the tag by publishing a release from the Releases page: that release is public and permanent before `verify` or the approval has happened. The `Release` workflow then runs two jobs:
+   - `verify` rebuilds and verifies that `generated/` and `dist/` match `src/`, and verifies that no uncollected fragments remain in `changelog.d/` and that `CHANGELOG.md` has a non-empty `## X.Y.Z` section, failing the release otherwise;
+   - `release` waits for approval in the `release` environment, then moves the floating `vX` tag to the tagged commit and creates a GitHub Release using the changelog section as the notes. It moves `vX` forward only: it stops if `vX` points to a commit that is not an ancestor of the tagged one, so approving an older release late, or re-running an old run, cannot take `vX` back. If a GitHub Release already exists for the tag, the job leaves it as it is and still moves `vX`.
+4. Approve the `release` job from the workflow run page (**Review deployments**).
+5. Update the pinned SHA in this README's examples to the new release.
 
-### CI GitHub App (Rubin Squarebot)
+Release tags are permanent: a tag ruleset blocks moving or deleting `vX.Y.Z` tags, and releases are immutable. If a release is wrong, fix it in a new version.
 
-The Dependabot automation workflows authenticate as the [**Rubin Squarebot** GitHub App](https://github.com/apps/rubin-squarebot) rather than the default `GITHUB_TOKEN`. Two workflows mint a short-lived App token via [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token):
+#### Release configuration
+
+The `release` job runs no code from the repository or its dependencies; the build and the checks happen in `verify`, which has a read-only token and no secrets. The pieces it depends on are repository settings:
+
+| Setting | Purpose |
+| ------- | ------- |
+| `release` environment | Required reviewer, no administrator bypass, deployments limited to `v*.*.*` tags. |
+| `RELEASE_DEPLOY_KEY` secret of the `release` environment | Private half of a deploy key with write access, used only to push the floating `vX` tag. It is readable only by a job running in the environment, so only after approval. |
+| Tag ruleset for `vX.Y.Z` | Blocks updating and deleting version tags, with no bypass. |
+| Tag ruleset for creating `vX.Y.Z` | Restricts creating version tags to repository administrators. A tag selects the `release.yml` that runs and is what Dependabot offers to consumers, so no other credential with write access (the dist build App, the deploy key, a workflow's `GITHUB_TOKEN`) may add one. It is a separate ruleset so that its bypass does not extend to updating or deleting. |
+| Tag ruleset for the floating major tags | Restricts creating, updating and deleting `vX` tags to its bypass list, which should hold deploy keys only so that the `release` job is the one way to move them. The `GITHUB_TOKEN` is not on it. |
+
+To create or rotate the deploy key:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C 'docverse-upload release' -f release-deploy-key
+gh repo deploy-key add release-deploy-key.pub --repo lsst-sqre/docverse-upload --allow-write --title 'Release workflow (major tag)'
+gh secret set RELEASE_DEPLOY_KEY --repo lsst-sqre/docverse-upload --env release < release-deploy-key
+rm release-deploy-key release-deploy-key.pub
+```
+
+When rotating, delete the old key with `gh repo deploy-key delete`.
+
+### Dist build GitHub App
+
+One Dependabot automation workflow authenticates as a GitHub App rather than the default `GITHUB_TOKEN`. The App is dedicated to this repository: it is installed here only and holds the **Contents: Read and write** repository permission and nothing else. The workflow mints a short-lived App token via [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token), limited to `contents: write` on this repository:
 
 - **`dependabot-build.yml`** rebuilds `generated/` + `dist/` on a Dependabot PR and pushes the result back to the PR branch. The push is made with the App token (not `GITHUB_TOKEN`) so it **re-triggers CI** — a `GITHUB_TOKEN` push would not, leaving CI's `git diff --exit-code` bundle gate stuck. The build and the push are separate jobs: `rebuild-dist` runs the freshly bumped dependencies with a read-only token and no secrets, and `push-dist` mints the App token and commits the uploaded bundle without running any dependency code.
-- **`dependabot-auto-merge.yml`** enables squash auto-merge for patch/minor Dependabot PRs once CI is green. A `dependencies-major` label always blocks auto-merge.
+
+Dependabot PRs are not merged automatically. Once CI is green a maintainer reviews the update, including the rebuilt `dist/`, and merges it (the `dependabot-merge` skill in `.claude/skills/` walks through this).
 
 **Required configuration.** The App is identified by a non-sensitive client id and authenticated with a private key:
 
 | Name | Kind | Used by |
 | ---- | ---- | ------- |
-| `CI_GH_APP_CLIENT_ID` | Actions **variable** (`vars`) | both workflows (available in every context) |
-| `CI_GH_APP_PRIVATE_KEY` | **Dependabot** secret | `dependabot-build.yml` (Dependabot `pull_request` context) |
-| `CI_GH_APP_PRIVATE_KEY` | **Actions** secret | `dependabot-auto-merge.yml` (`workflow_run` context, which cannot read Dependabot secrets) |
+| `DIST_BUILD_APP_CLIENT_ID` | Actions **variable** (`vars`) | `dependabot-build.yml` (variables are available in Dependabot-triggered runs) |
+| `DIST_BUILD_APP_PRIVATE_KEY` | **Dependabot** secret | `dependabot-build.yml` (Dependabot `pull_request` context) |
 
-The private key must be stored in **both** secret stores under the same name: a `workflow_run`-triggered workflow reads the Actions secret store, while a Dependabot-triggered workflow reads the Dependabot secret store.
+The private key is stored only in the Dependabot secret store, which is the one a Dependabot-triggered workflow reads. No workflow reads it from the Actions secret store.
 
-Both workflows start with a "Show App private key fingerprint" step that prints the SHA256 fingerprint of the key they read, in the log and the job summary. It matches the fingerprint listed for the key on the App's settings page, which identifies the key to revoke or rotate.
+Keep the App to this one job. Do not install it on other repositories, do not give it further permissions, and do not add it to a ruleset's bypass list: the floating `vX` tag is moved by the deploy key in the `release` environment, not by this App. Do not point the workflow at an App that is shared with other repositories or services.
+
+To create the App (an organization owner does this once):
+
+1. In the organization settings, open **Developer settings > GitHub Apps > New GitHub App**.
+2. Give it a name that says what it is for, such as `docverse-upload-dist-build`, and use this repository's URL as the homepage. Turn the webhook off.
+3. Under **Repository permissions**, set **Contents** to **Read and write**. Leave everything else at **No access**.
+4. Choose **Only on this account**, create the App, and generate a private key.
+5. Install the App on the organization with **Only select repositories**, selecting this repository alone.
+6. Store the configuration, then delete the downloaded key file:
+
+   ```sh
+   gh variable set DIST_BUILD_APP_CLIENT_ID --repo lsst-sqre/docverse-upload --body '<client id from the App settings page>'
+   gh secret set DIST_BUILD_APP_PRIVATE_KEY --repo lsst-sqre/docverse-upload --app dependabot < <downloaded key>.pem
+   ```
+
+The `push-dist` job starts with a "Show App private key fingerprint" step that prints the SHA256 fingerprint of the key it read, in the log and the job summary. It matches the fingerprint listed for the key on the App's settings page, which identifies the key to revoke or rotate.
