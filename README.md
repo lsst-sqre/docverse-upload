@@ -265,7 +265,7 @@ Changelog fragments accumulate in `changelog.d/` as work merges, and are collect
    ```
 
    This moves the fragments into a new `## X.Y.Z (date)` section at the top of `CHANGELOG.md` and deletes them. Review and edit the section as needed, then open a pull request. Wait for its `upload-smoke-test` check before merging to `main`: Dependabot PRs skip that job, so this is the end-to-end test of the dependency updates in the release.
-3. Tag `vX.Y.Z` on `main` and push the tag with `git` (`git tag vX.Y.Z && git push origin vX.Y.Z`). The tag must have exactly that form and point to a commit on `main`, and only a repository administrator can create it. Do not create the tag by publishing a release from the Releases page: that release is public and permanent before `verify` or the approval has happened. The `Release` workflow then runs two jobs:
+3. Tag `vX.Y.Z` on `main` and push the tag with `git`, naming the commit so that it does not depend on what is checked out (`git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`). The tag must have exactly that form and point to a commit on `main`, and only a repository administrator can create it. A version tag cannot be moved or deleted afterwards, so a tag on the wrong commit uses up that version. Do not create the tag by publishing a release from the Releases page: that release is public and permanent before `verify` or the approval has happened. The `Release` workflow then runs two jobs:
    - `verify` rebuilds and verifies that `generated/` and `dist/` match `src/`, and verifies that no uncollected fragments remain in `changelog.d/` and that `CHANGELOG.md` has a non-empty `## X.Y.Z` section, failing the release otherwise;
    - `release` waits for approval in the `release` environment, then moves the floating `vX` tag to the tagged commit and creates a GitHub Release using the changelog section as the notes. It moves `vX` forward only: it stops if `vX` points to a commit that is not an ancestor of the tagged one, so approving an older release late, or re-running an old run, cannot take `vX` back. If a GitHub Release already exists for the tag, the job leaves it as it is and still moves `vX`.
 4. Approve the `release` job from the workflow run page (**Review deployments**).
@@ -280,27 +280,41 @@ The `release` job runs no code from the repository or its dependencies; the buil
 | Setting | Purpose |
 | ------- | ------- |
 | `release` environment | Required reviewer, no administrator bypass, deployments limited to `v*.*.*` tags. |
-| `RELEASE_DEPLOY_KEY` secret of the `release` environment | Private half of a deploy key with write access, used only to push the floating `vX` tag. It is readable only by a job running in the environment, so only after approval. |
+| `RELEASE_APP_CLIENT_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret of the `release` environment | Client id and private key of the release GitHub App (below), used only to push the floating `vX` tag. They are readable only by a job running in the environment, so only after approval. The job exchanges the key for a short-lived token limited to `contents: write` on this repository. |
 | Tag ruleset for `vX.Y.Z` | Blocks updating and deleting version tags, with no bypass. |
-| Tag ruleset for creating `vX.Y.Z` | Restricts creating version tags to repository administrators. A tag selects the `release.yml` that runs and is what Dependabot offers to consumers, so no other credential with write access (the dist build App, the deploy key, a workflow's `GITHUB_TOKEN`) may add one. It is a separate ruleset so that its bypass does not extend to updating or deleting. |
-| Tag ruleset for the floating major tags | Restricts creating, updating and deleting `vX` tags to its bypass list, which should hold deploy keys only so that the `release` job is the one way to move them. The `GITHUB_TOKEN` is not on it. |
+| Tag ruleset for creating `vX.Y.Z` | Restricts creating version tags to repository administrators. A tag selects the `release.yml` that runs and is what Dependabot offers to consumers, so no other credential with write access (the dist build App, the release App, a workflow's `GITHUB_TOKEN`) may add one. It is a separate ruleset so that its bypass does not extend to updating or deleting. |
+| Tag ruleset for all other tags | Restricts creating any tag outside `v*` to repository administrators. Dependabot reads a bare version tag such as `1.9.9` as a release in the same series as `v1.0.0` and offers its commit to consumers that pin the action by SHA, so the credentials that cannot create a `v` tag must not be able to create one of these either. |
+| Tag ruleset for the floating major tags | Restricts creating, updating and deleting `vX` tags to its bypass list, which should hold the release App only so that the `release` job is the one way to move them. The `GITHUB_TOKEN`, deploy keys and the dist build App are not on it. |
 
-To create or rotate the deploy key:
+#### Release GitHub App
 
-```sh
-ssh-keygen -t ed25519 -N '' -C 'docverse-upload release' -f release-deploy-key
-gh repo deploy-key add release-deploy-key.pub --repo lsst-sqre/docverse-upload --allow-write --title 'Release workflow (major tag)'
-gh secret set RELEASE_DEPLOY_KEY --repo lsst-sqre/docverse-upload --env release < release-deploy-key
-rm release-deploy-key release-deploy-key.pub
-```
+The `release` job moves the floating `vX` tag as a GitHub App that is dedicated to releases of this repository. It is a separate App from the dist build App below: a ruleset bypass applies to a whole App, and the dist build App's key is read by Dependabot-triggered runs that no reviewer approves. Apart from GitHub's own pinned actions (`actions/download-artifact` and [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token), which mints the token), the job runs only the shell steps in `release.yml`.
 
-When rotating, delete the old key with `gh repo deploy-key delete`.
+To create the App (an organization owner does this once):
+
+1. In the organization settings, open **Developer settings > GitHub Apps > New GitHub App**.
+2. Name it `docverse-upload-release` and use this repository's URL as the homepage. Turn the webhook off.
+3. Under **Repository permissions**, set **Contents** to **Read and write**. Leave everything else at **No access**.
+4. Choose **Only on this account**, create the App, and generate a private key.
+5. Install the App on the organization with **Only select repositories**, selecting this repository alone.
+6. Store the configuration in the `release` environment, then delete the downloaded key file:
+
+   ```sh
+   gh variable set RELEASE_APP_CLIENT_ID --repo lsst-sqre/docverse-upload --env release --body '<client id from the App settings page>'
+   gh secret set RELEASE_APP_PRIVATE_KEY --repo lsst-sqre/docverse-upload --env release < <downloaded key>.pem
+   ```
+
+7. Add the App to the bypass list of the tag ruleset for the floating major tags, and to no other ruleset.
+
+To rotate the key, generate a new private key on the App's settings page, set `RELEASE_APP_PRIVATE_KEY` again and delete the old key there.
+
+Keep the App to this one job. Do not install it on other repositories, do not give it further permissions, and do not store its key as a repository, organization or Dependabot secret: only the `release` environment, with its required reviewer, may hold it.
 
 ### Dist build GitHub App
 
 One Dependabot automation workflow authenticates as a GitHub App rather than the default `GITHUB_TOKEN`. The App is dedicated to this repository: it is installed here only and holds the **Contents: Read and write** repository permission and nothing else. The workflow mints a short-lived App token via [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token), limited to `contents: write` on this repository:
 
-- **`dependabot-build.yml`** rebuilds `generated/` + `dist/` on a Dependabot PR and pushes the result back to the PR branch. The push is made with the App token (not `GITHUB_TOKEN`) so it **re-triggers CI** — a `GITHUB_TOKEN` push would not, leaving CI's `git diff --exit-code` bundle gate stuck. The build and the push are separate jobs: `rebuild-dist` runs the freshly bumped dependencies with a read-only token and no secrets, and `push-dist` mints the App token and commits the uploaded bundle without running any dependency code.
+- **`dependabot-build.yml`** rebuilds `generated/` + `dist/` on a Dependabot PR that updates npm dependencies and pushes the result back to the PR branch. It does not run on `github-actions` updates, which cannot change `dist/`, so that an updated action is never run beside the App's private key before a maintainer has reviewed it. The push is made with the App token (not `GITHUB_TOKEN`) so it **re-triggers CI** — a `GITHUB_TOKEN` push would not, leaving CI's `git diff --exit-code` bundle gate stuck. The build and the push are separate jobs: `rebuild-dist` runs the freshly bumped dependencies with a read-only token and no secrets, and `push-dist` mints the App token and commits the uploaded bundle without running any dependency code.
 
 Dependabot PRs are not merged automatically. Once CI is green a maintainer reviews the update, including the rebuilt `dist/`, and merges it (the `dependabot-merge` skill in `.claude/skills/` walks through this).
 
@@ -313,7 +327,7 @@ Dependabot PRs are not merged automatically. Once CI is green a maintainer revie
 
 The private key is stored only in the Dependabot secret store, which is the one a Dependabot-triggered workflow reads. No workflow reads it from the Actions secret store.
 
-Keep the App to this one job. Do not install it on other repositories, do not give it further permissions, and do not add it to a ruleset's bypass list: the floating `vX` tag is moved by the deploy key in the `release` environment, not by this App. Do not point the workflow at an App that is shared with other repositories or services.
+Keep the App to this one job. Do not install it on other repositories, do not give it further permissions, and do not add it to a ruleset's bypass list: the floating `vX` tag is moved by the release App, whose key is in the `release` environment, not by this App. Do not point the workflow at an App that is shared with other repositories or services.
 
 To create the App (an organization owner does this once):
 

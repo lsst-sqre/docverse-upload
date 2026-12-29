@@ -6,6 +6,15 @@
 # Run from the repo root, on the Dependabot branch you're validating.
 set -uo pipefail
 
+# CI runs Node 24 (the `engines` floor in package.json). An older Node can
+# pass or fail differently, so refuse it rather than report a misleading
+# result.
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$node_major" -lt 24 ]; then
+  echo "::FAIL:: Node 24 or later is required (found $(node --version 2>/dev/null || echo 'no node')). CI uses Node 24." >&2
+  exit 1
+fi
+
 run() {
   local name="$1"; shift
   echo "=== ${name} ==="
