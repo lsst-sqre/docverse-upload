@@ -97,7 +97,7 @@ git worktree add --detach ../docverse-upload-main origin/main
 for tree in ../docverse-upload-main .; do
   (cd "$tree" && pnpm exec esbuild src/tarball.ts --bundle --platform=node \
     --format=esm --outfile="/tmp/tarball-$(basename "$PWD").mjs" \
-    --banner:js="import{createRequire as r}from'node:module';const require=r(import.meta.url);")
+    --banner:js="import{createRequire as __r}from'node:module';const require=__r(import.meta.url);")
 done
 ```
 
