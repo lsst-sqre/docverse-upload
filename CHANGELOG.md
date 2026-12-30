@@ -2,6 +2,13 @@
 
 <!-- scriv-insert-here -->
 
+<a id='changelog-2.0.2'></a>
+## 2.0.2 (2026-12-30)
+
+### Other changes
+
+- The action bundles version 8.2.2 of the `tar` package, up from 8.0.2. Versions 8.0.3 through 8.2.1 of `tar` fix the 13 security advisories published against 8.0.2 as of this release. The tarball is unchanged: for the same directory it is byte for byte the archive that 8.0.2 wrote.
+
 <a id='changelog-2.0.1'></a>
 ## 2.0.1 (2026-12-29)
 
