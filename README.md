@@ -21,7 +21,7 @@ jobs:
           pip install -r docs/requirements.txt
           sphinx-build -b html docs/ docs/_build/html
 
-      - uses: lsst-sqre/docverse-upload@d3b24bde54ce5bac969b48834a8501729c8e3ec8 # v2.0.1
+      - uses: lsst-sqre/docverse-upload@08a971cb1cf9063cbb60c366cbf492b21f4092ee # v2.0.2
         with:
           org: rubin
           project: my-docs
@@ -49,7 +49,7 @@ Build caches and VCS metadata are never uploaded: any file or directory named `.
 Reference the action by the full commit SHA of a release, with the version in a trailing comment:
 
 ```yaml
-- uses: lsst-sqre/docverse-upload@d3b24bde54ce5bac969b48834a8501729c8e3ec8 # v2.0.1
+- uses: lsst-sqre/docverse-upload@08a971cb1cf9063cbb60c366cbf492b21f4092ee # v2.0.2
 ```
 
 The step runs in a job that holds `id-token: write`, so it should run exactly the code that was reviewed for that release. A commit SHA names one immutable commit. The floating major tag (`v2`) moves with every release, and `lsst-sqre/docverse-upload@v2` picks up each new release without a change in your repository.
@@ -57,7 +57,7 @@ The step runs in a job that holds `id-token: write`, so it should run exactly th
 The SHA of each release is the commit its `vX.Y.Z` tag points to, shown on the [releases page](https://github.com/lsst-sqre/docverse-upload/releases) and by:
 
 ```sh
-gh api repos/lsst-sqre/docverse-upload/commits/v2.0.1 --jq .sha
+gh api repos/lsst-sqre/docverse-upload/commits/v2.0.2 --jq .sha
 ```
 
 Let Dependabot keep the pin current. With the version comment in place it updates the SHA and the comment together:
@@ -159,7 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@d3b24bde54ce5bac969b48834a8501729c8e3ec8 # v2.0.1
+      - uses: lsst-sqre/docverse-upload@08a971cb1cf9063cbb60c366cbf492b21f4092ee # v2.0.2
         with:
           org: rubin
           project: my-docs
@@ -179,7 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@d3b24bde54ce5bac969b48834a8501729c8e3ec8 # v2.0.1
+      - uses: lsst-sqre/docverse-upload@08a971cb1cf9063cbb60c366cbf492b21f4092ee # v2.0.2
         with:
           org: rubin
           project: my-docs
@@ -204,7 +204,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make html
-      - uses: lsst-sqre/docverse-upload@d3b24bde54ce5bac969b48834a8501729c8e3ec8 # v2.0.1
+      - uses: lsst-sqre/docverse-upload@08a971cb1cf9063cbb60c366cbf492b21f4092ee # v2.0.2
         with:
           org: rubin
           project: my-docs
