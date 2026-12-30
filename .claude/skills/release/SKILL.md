@@ -1,6 +1,6 @@
 ---
 name: release
-description: Releases a new version of the lsst-sqre/docverse-upload action — collects the changelog on a pull request, tags vX.Y.Z on main, waits for the user to approve the release environment, then updates the pinned SHAs in the README. Use when asked to release, cut or prepare a version, collect the changelog, tag a release, or update the README pins after a release in this repo.
+description: Releases a new version of the lsst-sqre/docverse-upload action — collects the changelog on a pull request for the user to review, tags vX.Y.Z on main, waits for the user to approve the release environment, then updates the pinned SHAs in the README. Use when asked to release, cut or prepare a version, auto-run a release, collect the changelog, tag a release, or update the README pins after a release in this repo.
 ---
 
 # Release
@@ -14,11 +14,18 @@ repository administrator (only an administrator can create a version tag).
 Ask the user for the Jira ticket if they have not named one: branches are
 `tickets/DM-XXXXX-…`, and pull request titles start with `DM-XXXXX:`.
 
-Being asked to release covers merging the two pull requests below and
-pushing the tag, once the checks named in each step pass. If a check fails,
-stop and tell the user: do not merge or tag around it. Never approve the
-`release` environment yourself. That approval is the human check on the
-release.
+The user reviews the release pull request. Open it, then wait: they may
+change the wording of the changelog, merge it themselves, or tell you to
+merge it. Merge it without waiting only when the user has asked to
+**auto-run** the release, which is usual for a release that only updates
+dependencies. Auto-run covers that merge and nothing else: every check still
+has to pass.
+
+Being asked to release covers pushing the tag once the release pull request
+is merged, and opening and merging the README pull request after the
+release, when the checks named in each step pass. If a check fails, stop and
+tell the user: do not merge or tag around it. Never approve the `release`
+environment yourself. That approval is the human check on the release.
 
 ## 1. Collect the changelog on a pull request
 
@@ -46,13 +53,25 @@ release.
 4. Run `.claude/skills/release/scripts/check-release.sh X.Y.Z HEAD` and fix
    what it reports.
 5. Commit as `Collect changelog for X.Y.Z` and open a pull request titled
-   `DM-XXXXX: Prepare the X.Y.Z release`.
+   `DM-XXXXX: Prepare the X.Y.Z release`. Give the user its link and the
+   release notes that `check-release.sh` printed.
 
-## 2. Merge it
+## 2. Wait for the user's review, then merge
+
+Unless the release is auto-run, stop here until the user has merged the pull
+request or told you to merge it. If they change the changelog, run
+`check-release.sh X.Y.Z HEAD` again on the result.
+
+Before the merge, bring the branch up to date:
+
+- If `main` has moved, rebase the branch (do not use "Update branch") and
+  run `unreleased.sh HEAD` again: a dependency update that merged in the
+  meantime changes what the notes have to say. Notes that changed go back to
+  the user, unless the release is auto-run.
+- If the day has changed, update the date in the heading.
 
 Merge when `build` and `upload-smoke-test` both pass:
-`gh pr merge <n> --merge --delete-branch` (merge commits only). If `main`
-has moved, rebase the branch; do not use "Update branch".
+`gh pr merge <n> --merge --delete-branch` (merge commits only).
 
 `upload-smoke-test` is the only end-to-end run of the bundled action, and
 Dependabot pull requests skip it, so this run is the test of every
@@ -64,7 +83,8 @@ is unreachable and not because of the action, ask the user whether to wait.
 1. Run `.claude/skills/release/scripts/check-release.sh X.Y.Z`. It checks
    `origin/main`: the changelog, the date, that the tag is new, and CI. The
    date in the heading is the day the tag is pushed. If the merge happened
-   on an earlier day, fix the date with another pull request first.
+   on an earlier day, fix the date with another pull request first, handled
+   like the release pull request.
 2. Tag the commit by name, never whatever is checked out:
 
    ```sh
@@ -100,6 +120,7 @@ which exists only now.
 
 ## 5. Merge it
 
-Merge when `build` passes, with the same command as step 2. This pull
+Merge it yourself when `build` passes, with the same command as step 2,
+whether or not the release is auto-run. This pull
 request changes no code, so a smoke test that cannot reach the development
 server does not hold it back.
