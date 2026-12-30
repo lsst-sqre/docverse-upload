@@ -39,8 +39,9 @@ environment yourself. That approval is the human check on the release.
    the fragments do not cover (`changelog.d/<date>_dependencies.md`, under
    `### Other changes`), one entry per package: "The action bundles version
    8.2.2 of the `tar` package, up from 8.0.2." Name the package in
-   backticks, give the version in the last release and the one now, and say
-   what a user of the action will notice, security fixes included. Do the
+   backticks and give the version in the last release and the one now on
+   the same line (`check-release.sh` looks for both), and say what a user of
+   the action will notice, security fixes included. Do the
    same for a shipped file that changed with no fragment to explain it.
 3. Choose the version from the fragments: a "Backwards-incompatible
    changes" entry is a new major version, a "New features" entry a minor

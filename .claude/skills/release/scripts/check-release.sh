@@ -8,7 +8,8 @@
 # changelog checks are the ones the `verify` job of
 # .github/workflows/release.yml runs after the tag is pushed, when it is too
 # late to fix anything: keep the two in step. It also checks that the tag is
-# new, that the notes name each bundled package that changed, and CI.
+# new, that the notes name each bundled package that changed and its new
+# version, and CI.
 #
 # Prints the release notes and exits 0 if every check passes. Otherwise it
 # prints each failure as a ::FAIL:: line and exits 1.
@@ -92,15 +93,28 @@ if ! printf '%s' "$notes" | grep -q '[^[:space:]]'; then
   fail "The '## $version' section of CHANGELOG.md is empty."
 fi
 
-# Each bundled package that changed since the last release is named in the
-# notes. Dependabot pull requests add no changelog fragment, so their
-# updates reach the notes only if someone writes them in.
+# Each bundled package that changed since the last release is in the notes:
+# its name in backticks and, on the same line, each version that is new in
+# the bundle. Dependabot pull requests add no changelog fragment, so their
+# updates reach the notes only if someone writes them in, and an entry
+# written before a later update names a version that is no longer bundled.
 packages="$("$(dirname "$0")/unreleased.sh" --packages "$commit")" || packages=''
 while read -r name before after; do
   [ -n "$name" ] || continue
-  if ! printf '%s' "$notes" | grep -Fq "\`$name\`"; then
+  lines="$(printf '%s\n' "$notes" | grep -F "\`$name\`" || true)"
+  if [ -z "$lines" ]; then
     fail "The bundled package \`$name\` changed ($before -> $after) but the '## $version' section does not mention it."
+    continue
   fi
+  [ "$after" != "-" ] || continue
+  for v in $(printf '%s' "$after" | tr ',' ' '); do
+    case ",$before," in *",$v,"*) continue ;; esac
+    # The whole version: 8.2.2 is not found in 18.2.2, 8.2.21 or 8.2.2.1.
+    pattern="(^|[^0-9.])$(printf '%s' "$v" | sed 's/[][\.*^$+?(){}|]/\\&/g')(\$|[^0-9.]|\\.(\$|[^0-9]))"
+    if ! printf '%s\n' "$lines" | grep -Eq "$pattern"; then
+      fail "The '## $version' section mentions \`$name\` but not its new version $v ($before -> $after) on the same line."
+    fi
+  done
 done <<EOF
 $packages
 EOF
