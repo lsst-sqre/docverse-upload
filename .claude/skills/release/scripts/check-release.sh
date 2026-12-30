@@ -98,7 +98,10 @@ fi
 # the bundle. Dependabot pull requests add no changelog fragment, so their
 # updates reach the notes only if someone writes them in, and an entry
 # written before a later update names a version that is no longer bundled.
-packages="$("$(dirname "$0")/unreleased.sh" --packages "$commit")" || packages=''
+packages="$("$(dirname "$0")/unreleased.sh" --packages "$commit")" || {
+  fail "unreleased.sh could not list the bundled packages that changed."
+  packages=''
+}
 while read -r name before after; do
   [ -n "$name" ] || continue
   lines="$(printf '%s\n' "$notes" | grep -F "\`$name\`" || true)"
