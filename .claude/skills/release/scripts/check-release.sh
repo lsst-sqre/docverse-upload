@@ -23,7 +23,12 @@ fi
 tag="v$version"
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
-git fetch --quiet --tags origin || { echo "::FAIL:: git fetch origin failed." >&2; exit 1; }
+# The tags go to refs/origin-tags/ and are read from there: `git fetch --tags`
+# fails in a clone that holds an older value of the floating `vX` tag.
+{
+  git fetch --quiet origin &&
+    git fetch --quiet --no-tags --prune origin '+refs/tags/v*:refs/origin-tags/v*'
+} || { echo "::FAIL:: git fetch origin failed." >&2; exit 1; }
 commit="$(git rev-parse --verify --quiet "${ref}^{commit}")" || {
   echo "::FAIL:: '$ref' is not a commit." >&2
   exit 1
@@ -40,8 +45,8 @@ echo "=== $tag at $ref ($commit) ==="
 
 # The tag is new, and is the highest version. A version tag cannot be moved
 # or deleted, so neither can be put right afterwards.
-tags="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' |
-  sed -e 's|^refs/tags/||' -e 's|\^{}$||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -u)"
+tags="$(git for-each-ref --format='%(refname:strip=2)' 'refs/origin-tags/v*' |
+  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -u)"
 if printf '%s\n' "$tags" | grep -Fxq "$tag"; then
   fail "$tag already exists on origin."
 fi
