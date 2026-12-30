@@ -8,7 +8,8 @@
 # changelog checks are the ones the `verify` job of
 # .github/workflows/release.yml runs after the tag is pushed, when it is too
 # late to fix anything: keep the two in step. It also checks that the tag is
-# new, that the notes name each bundled package that changed, and CI.
+# new, that the notes name each bundled package that changed and its new
+# version, and CI.
 #
 # Prints the release notes and exits 0 if every check passes. Otherwise it
 # prints each failure as a ::FAIL:: line and exits 1.
@@ -23,7 +24,12 @@ fi
 tag="v$version"
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
-git fetch --quiet --tags origin || { echo "::FAIL:: git fetch origin failed." >&2; exit 1; }
+# The tags go to refs/origin-tags/ and are read from there: `git fetch --tags`
+# fails in a clone that holds an older value of the floating `vX` tag.
+{
+  git fetch --quiet origin &&
+    git fetch --quiet --no-tags --prune origin '+refs/tags/v*:refs/origin-tags/v*'
+} || { echo "::FAIL:: git fetch origin failed." >&2; exit 1; }
 commit="$(git rev-parse --verify --quiet "${ref}^{commit}")" || {
   echo "::FAIL:: '$ref' is not a commit." >&2
   exit 1
@@ -40,8 +46,8 @@ echo "=== $tag at $ref ($commit) ==="
 
 # The tag is new, and is the highest version. A version tag cannot be moved
 # or deleted, so neither can be put right afterwards.
-tags="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' |
-  sed -e 's|^refs/tags/||' -e 's|\^{}$||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -u)"
+tags="$(git for-each-ref --format='%(refname:strip=2)' 'refs/origin-tags/v*' |
+  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -u)"
 if printf '%s\n' "$tags" | grep -Fxq "$tag"; then
   fail "$tag already exists on origin."
 fi
@@ -87,15 +93,31 @@ if ! printf '%s' "$notes" | grep -q '[^[:space:]]'; then
   fail "The '## $version' section of CHANGELOG.md is empty."
 fi
 
-# Each bundled package that changed since the last release is named in the
-# notes. Dependabot pull requests add no changelog fragment, so their
-# updates reach the notes only if someone writes them in.
-packages="$("$(dirname "$0")/unreleased.sh" --packages "$commit")" || packages=''
+# Each bundled package that changed since the last release is in the notes:
+# its name in backticks and, on the same line, each version that is new in
+# the bundle. Dependabot pull requests add no changelog fragment, so their
+# updates reach the notes only if someone writes them in, and an entry
+# written before a later update names a version that is no longer bundled.
+packages="$("$(dirname "$0")/unreleased.sh" --packages "$commit")" || {
+  fail "unreleased.sh could not list the bundled packages that changed."
+  packages=''
+}
 while read -r name before after; do
   [ -n "$name" ] || continue
-  if ! printf '%s' "$notes" | grep -Fq "\`$name\`"; then
+  lines="$(printf '%s\n' "$notes" | grep -F "\`$name\`" || true)"
+  if [ -z "$lines" ]; then
     fail "The bundled package \`$name\` changed ($before -> $after) but the '## $version' section does not mention it."
+    continue
   fi
+  [ "$after" != "-" ] || continue
+  for v in $(printf '%s' "$after" | tr ',' ' '); do
+    case ",$before," in *",$v,"*) continue ;; esac
+    # The whole version: 8.2.2 is not found in 18.2.2, 8.2.21 or 8.2.2.1.
+    pattern="(^|[^0-9.])$(printf '%s' "$v" | sed 's/[][\.*^$+?(){}|]/\\&/g')(\$|[^0-9.]|\\.(\$|[^0-9]))"
+    if ! printf '%s\n' "$lines" | grep -Eq "$pattern"; then
+      fail "The '## $version' section mentions \`$name\` but not its new version $v ($before -> $after) on the same line."
+    fi
+  done
 done <<EOF
 $packages
 EOF
