@@ -55,17 +55,18 @@ environment yourself. That approval is the human check on the release.
    with a blank line), and rewrite entries that describe the same thing
    twice, such as two updates of one dependency. The section becomes the
    release notes, word for word.
-4. Run `.claude/skills/release/scripts/check-release.sh X.Y.Z HEAD` and fix
-   what it reports.
-5. Commit as `Collect changelog for X.Y.Z` and open a pull request titled
-   `DM-XXXXX: Prepare the X.Y.Z release`. Give the user its link and the
-   release notes that `check-release.sh` printed.
+4. Commit as `Collect changelog for X.Y.Z`.
+5. Run `.claude/skills/release/scripts/check-release.sh X.Y.Z HEAD` and fix
+   what it reports. It reads the commit, not the working tree, so commit
+   each fix before running it again.
+6. Open a pull request titled `DM-XXXXX: Prepare the X.Y.Z release`. Give
+   the user its link and the release notes that `check-release.sh` printed.
 
 ## 2. Wait for the user's review, then merge
 
 Unless the release is auto-run, stop here until the user has merged the pull
 request or told you to merge it. If they change the changelog, run
-`check-release.sh X.Y.Z HEAD` again on the result.
+`check-release.sh X.Y.Z HEAD` again on the commit that holds their change.
 
 Before the merge, bring the branch up to date:
 
@@ -74,6 +75,8 @@ Before the merge, bring the branch up to date:
   meantime changes what the notes have to say. Notes that changed go back to
   the user, unless the release is auto-run.
 - If the day has changed, update the date in the heading.
+
+Commit what this changes and run `check-release.sh X.Y.Z HEAD` once more.
 
 Merge when `build` and `upload-smoke-test` both pass:
 `gh pr merge <n> --merge --delete-branch` (merge commits only).
