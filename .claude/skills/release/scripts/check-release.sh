@@ -93,19 +93,62 @@ if ! printf '%s' "$notes" | grep -q '[^[:space:]]'; then
   fail "The '## $version' section of CHANGELOG.md is empty."
 fi
 
+# The text of the notes that belongs to one name in backticks. Each line is
+# cut at its names. The text between two names belongs to the name before
+# it, except for a closing "version X of [the]", which belongs to the name
+# after it. The text before the first name of a line and after its last name
+# belongs to that name. Without this a line that names two packages lets
+# the version of one stand for the other.
+own_text() {
+  printf '%s\n' "$notes" | awk -v name="$1" '
+    # Cut the text between two names: `head` is for the name before it,
+    # `tail` for the name after it.
+    function cut(seg) {
+      if (match(seg, /(version[[:space:]]+)?v?[0-9][0-9A-Za-z.+!_-]*[[:space:]]+of[[:space:]]+(the[[:space:]]+)?$/)) {
+        head = substr(seg, 1, RSTART - 1)
+        tail = substr(seg, RSTART)
+      } else {
+        head = seg
+        tail = ""
+      }
+    }
+    {
+      n = split($0, part, "`")
+      for (i = 2; i <= n; i += 2) {
+        if (part[i] != name) continue
+        if (i == 2) {
+          before = part[1]
+        } else {
+          cut(part[i - 1])
+          before = tail
+        }
+        if (i + 1 > n) {
+          after = ""
+        } else if (i + 2 > n) {
+          after = part[i + 1]
+        } else {
+          cut(part[i + 1])
+          after = head
+        }
+        print before " " after
+      }
+    }'
+}
+
 # Each bundled package that changed since the last release is in the notes:
-# its name in backticks and, on the same line, each version that is new in
-# the bundle. Dependabot pull requests add no changelog fragment, so their
-# updates reach the notes only if someone writes them in, and an entry
-# written before a later update names a version that is no longer bundled.
+# its name in backticks and, in the text that belongs to that name, each
+# version that is new in the bundle. Dependabot pull requests add no
+# changelog fragment, so their updates reach the notes only if someone
+# writes them in, and an entry written before a later update names a version
+# that is no longer bundled.
 packages="$("$(dirname "$0")/unreleased.sh" --packages "$commit")" || {
   fail "unreleased.sh could not list the bundled packages that changed."
   packages=''
 }
 while read -r name before after; do
   [ -n "$name" ] || continue
-  lines="$(printf '%s\n' "$notes" | grep -F "\`$name\`" || true)"
-  if [ -z "$lines" ]; then
+  text="$(own_text "$name")"
+  if [ -z "$text" ]; then
     fail "The bundled package \`$name\` changed ($before -> $after) but the '## $version' section does not mention it."
     continue
   fi
@@ -114,8 +157,8 @@ while read -r name before after; do
     case ",$before," in *",$v,"*) continue ;; esac
     # The whole version: 8.2.2 is not found in 18.2.2, 8.2.21 or 8.2.2.1.
     pattern="(^|[^0-9.])$(printf '%s' "$v" | sed 's/[][\.*^$+?(){}|]/\\&/g')(\$|[^0-9.]|\\.(\$|[^0-9]))"
-    if ! printf '%s\n' "$lines" | grep -Eq "$pattern"; then
-      fail "The '## $version' section mentions \`$name\` but not its new version $v ($before -> $after) on the same line."
+    if ! printf '%s\n' "$text" | grep -Eq "$pattern"; then
+      fail "The '## $version' section mentions \`$name\` but does not give its new version, $v, next to it ($before -> $after). Write the name followed by its version, or 'version $v of' before the name."
     fi
   done
 done <<EOF
