@@ -42,7 +42,8 @@ environment yourself. That approval is the human check on the release.
    backticks, give the version in the last release and the one now, and say
    what a user of the action will notice, security fixes included.
    `check-release.sh` reads a version as belonging to one name: the name it
-   follows, or the name that a "version X of" leads up to. If an entry names
+   follows, or the name that a "version X of" leads up to (the version may
+   be in backticks too). If an entry names
    several packages, each name needs its own version ("`tar` 8.2.2,
    `undici` 6.29.1"); one version for two names does not pass. Do the same
    for a shipped file that changed with no fragment to explain it.
