@@ -26032,7 +26032,7 @@ import { mkdtemp, readdir as readdir2, rm as rm2, stat as stat3 } from "node:fs/
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-// node_modules/.pnpm/tar@8.2.2/node_modules/tar/dist/esm/index.min.js
+// node_modules/.pnpm/tar@8.2.3/node_modules/tar/dist/esm/index.min.js
 import * as t from "node:fs/promises";
 import { resolve as n } from "node:path";
 import { constants as r } from "node:buffer";
@@ -26689,7 +26689,7 @@ var oi = class {
     } catch (e3) {
       this.#A(e3.message, t2);
     }
-    r2 ? ((i2.size !== void 0 || i2.path !== void 0 || i2.linkpath !== void 0) && this.#A(`size or path in a global PAX header`, t2), this.#v = i2) : ((i2.path !== void 0 && this.#g !== void 0 || i2.linkpath !== void 0 && this.#_ !== void 0) && this.#A(`PAX name after a GNU long name`, t2), this.#h = i2);
+    r2 ? ((i2.size !== void 0 || i2.path !== void 0 || i2.linkpath !== void 0) && this.#A(`size or path in a global PAX header`, t2), ((i2.uname?.length ?? 0) > 256 || (i2.gname?.length ?? 0) > 256) && this.#A(`long uname or gname in a global PAX header`, t2), this.#v = i2) : ((i2.path !== void 0 && this.#g !== void 0 || i2.linkpath !== void 0 && this.#_ !== void 0) && this.#A(`PAX name after a GNU long name`, t2), this.#h = i2);
   }
 };
 var si = 65536;
